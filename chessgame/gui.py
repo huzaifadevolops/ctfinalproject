@@ -1,12 +1,14 @@
-"""The pygame window: draws the game and reads the mouse and keyboard.
+"""The pygame window: draws the game and reads the mouse.
 
 Status: built. This is the only module that draws on the screen or reads
-input. What each click or command *means* is decided by interface.py;
+input. What each click or button *means* is decided by interface.py;
 this module just shows the results.
 
-Players can click a piece and then its target square, or type moves and
-commands (e2 e4, moves e2, undo, save ...) in the box under the panel.
+Players click a piece and then its target square. The New and Help
+buttons run the other actions; Esc cancels a selection.
 """
+
+import os
 
 import pygame
 
@@ -16,7 +18,7 @@ from .constants import (
     BOARD_SIZE, COLOUR_NAMES, EMPTY, FILES, PROMOTION_CHOICES, RANKS,
     WHITE,
 )
-from .game import history_lines, new_game
+from .game import new_game
 
 # ---------------------------------------------------------------------
 # Layout and colours
@@ -31,7 +33,6 @@ PANEL_W = 340
 WIDTH = PANEL_X + PANEL_W + 24
 HEIGHT = BOARD_Y + BOARD_PX + 44
 FPS = 30
-MAX_TEXT = 32
 
 COLOURS = {
     "background": (14, 17, 22),
@@ -60,7 +61,15 @@ OUTLINE = {"K": "♔", "Q": "♕", "R": "♖", "B": "♗",
            "N": "♘", "P": "♙"}
 SYMBOL_FONTS = ["segoeuisymbol", "dejavusans", "notosanssymbols2",
                 "freeserif", "arialunicodems"]
-BUTTONS = ["New", "Undo", "Save", "Load", "Help"]
+BUTTONS = ["New", "Help"]
+
+# Piece images: chessgame/assets/pieces/wK.png, bN.png, ... (w/b = side,
+# then the piece letter). Any missing image falls back to the symbols.
+PIECE_IMAGE_DIR = os.path.join(os.path.dirname(__file__), "assets", "pieces")
+PIECE_IMAGE_FILES = {
+    piece: ("w" if piece.isupper() else "b") + piece.upper() + ".png"
+    for piece in "KQRBNPkqrbnp"
+}
 
 
 # ---------------------------------------------------------------------
@@ -84,18 +93,33 @@ def find_piece_font(size):
     return None
 
 
+def load_piece_images(size):
+    """Piece letter -> image scaled to size, for each image file found."""
+    images = {}
+    for piece, name in PIECE_IMAGE_FILES.items():
+        path = os.path.join(PIECE_IMAGE_DIR, name)
+        if os.path.exists(path):
+            image = pygame.image.load(path).convert_alpha()
+            images[piece] = pygame.transform.smoothscale(image, (size, size))
+    return images
+
+
 def load_fonts():
-    """All the fonts the window uses, in one dictionary."""
+    """All the fonts and piece images the window uses, in one dictionary.
+
+    Call it after the window is opened (images need a display).
+    """
     return {
         "title": pygame.font.SysFont("segoeui,arial", 26, bold=True),
         "text": pygame.font.SysFont("segoeui,arial", 19),
         "bold": pygame.font.SysFont("segoeui,arial", 19, bold=True),
         "small": pygame.font.SysFont("segoeui,arial", 16),
-        "mono": pygame.font.SysFont("consolas,couriernew", 18),
         "label": pygame.font.SysFont("consolas,couriernew", 18, bold=True),
         "letter": pygame.font.SysFont("segoeui,arial", 34, bold=True),
         "piece": find_piece_font(int(SQUARE * 0.78)),
         "piece_small": find_piece_font(26),
+        "piece_images": load_piece_images(int(SQUARE * 0.9)),
+        "piece_small_images": load_piece_images(28),
     }
 
 
@@ -110,8 +134,7 @@ def new_ui():
         "selected": None,      # (row, col) of the chosen piece
         "targets": [],         # squares to mark as legal moves
         "promotion": None,     # (start, end) waiting for a piece choice
-        "messages": ["Welcome! Click a piece, or type a move like e2 e4."],
-        "text": "",            # what is typed in the command box
+        "messages": ["Welcome! Click a piece to see where it can go."],
         "running": True,
     }
 
@@ -149,9 +172,6 @@ def apply_result(ui, result):
     ui["state"] = result["state"]
     add_messages(ui, result["messages"])
     ui["promotion"] = result["promotion"]
-    ui["targets"] = result["highlights"]
-    if result["quit"]:
-        ui["running"] = False
 
 
 # ---------------------------------------------------------------------
@@ -168,51 +188,41 @@ def square_at(position):
     return None
 
 
-def same_side(piece, other):
-    """True if two (non-empty) pieces belong to the same player."""
-    return piece.isupper() == other.isupper()
-
-
 def select(ui, square):
     """Choose a piece and mark where it can go."""
     ui["selected"] = square
     ui["targets"] = []
-    found = safely(ui, interface.legal_targets, ui["state"], square)
-    if found is not None:
-        targets, message = found
+    targets = safely(ui, interface.legal_targets, ui["state"], square)
+    if targets is not None:
         ui["targets"] = targets
-        if message:
-            add_messages(ui, [message])
 
 
 def click_board(ui, square):
-    """First click picks a piece; second click tries to move it."""
-    board = ui["state"]["board"]
-    piece = board[square[0]][square[1]]
-    selected = ui["selected"]
-    if selected is None:
-        if piece != EMPTY:
-            select(ui, square)
+    """Click one of your pieces to select it, then a marked square.
+
+    Only the side to move's pieces can be selected, and a piece only
+    moves to a marked square, so an illegal move can never be made.
+    Any other click just cancels the selection, with no message.
+    """
+    state = ui["state"]
+    selected, targets = ui["selected"], ui["targets"]
+    clear_selection(ui)
+    if selected is not None and square in targets:
+        result = safely(ui, interface.try_move, state, selected, square)
+        if result:
+            apply_result(ui, result)
         return
     if square == selected:
-        clear_selection(ui)
         return
-    moving = board[selected[0]][selected[1]]
-    if piece != EMPTY and same_side(piece, moving):
+    if interface.is_movers_piece(state, square):
         select(ui, square)
-        return
-    clear_selection(ui)
-    result = safely(ui, interface.try_move, ui["state"], selected, square)
-    if result:
-        apply_result(ui, result)
 
 
-def run_command(ui, text):
-    """Run a typed command or a button's command."""
-    add_messages(ui, ["> " + text])
+def press_button(ui, name):
+    """Run the action of the button called name."""
     clear_selection(ui)
     ui["promotion"] = None
-    result = safely(ui, interface.handle_command, ui["state"], text)
+    result = safely(ui, interface.button_command, ui["state"], name)
     if result:
         apply_result(ui, result)
 
@@ -235,7 +245,7 @@ def handle_click(ui, position):
         return
     for name, rect in button_rects():
         if rect.collidepoint(position):
-            run_command(ui, name.lower())
+            press_button(ui, name.lower())
             return
     square = square_at(position)
     if square is not None:
@@ -243,17 +253,10 @@ def handle_click(ui, position):
 
 
 def handle_key(ui, event):
+    """Esc cancels a selection or a promotion choice."""
     if event.key == pygame.K_ESCAPE:
         ui["promotion"] = None
         clear_selection(ui)
-        ui["text"] = ""
-    elif event.key == pygame.K_BACKSPACE:
-        ui["text"] = ui["text"][:-1]
-    elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-        text = ui["text"].strip()
-        ui["text"] = ""
-        if text:
-            run_command(ui, text)
 
 
 def handle_event(ui, event):
@@ -263,8 +266,6 @@ def handle_event(ui, event):
         handle_click(ui, event.pos)
     elif event.type == pygame.KEYDOWN:
         handle_key(ui, event)
-    elif event.type == pygame.TEXTINPUT and len(ui["text"]) < MAX_TEXT:
-        ui["text"] += event.text
 
 
 # ---------------------------------------------------------------------
@@ -277,8 +278,9 @@ def square_rect(row, col):
 
 
 def button_rects():
-    width = (PANEL_W - 4 * 8) // 5
-    return [(name, pygame.Rect(PANEL_X + i * (width + 8), 250, width, 36))
+    gap = 8
+    width = (PANEL_W - (len(BUTTONS) - 1) * gap) // len(BUTTONS)
+    return [(name, pygame.Rect(PANEL_X + i * (width + gap), 250, width, 36))
             for i, name in enumerate(BUTTONS)]
 
 
@@ -316,7 +318,12 @@ def wrap_text(font, text, width):
 
 
 def draw_piece(screen, fonts, piece, centre, size="piece"):
-    """Draw one piece centred on a point."""
+    """Draw one piece centred on a point: its image if there is one,
+    otherwise its chess symbol, otherwise a circle with its letter."""
+    image = fonts[size + "_images"].get(piece)
+    if image is not None:
+        screen.blit(image, image.get_rect(center=centre))
+        return
     kind = piece.upper()
     fill = COLOURS["white_piece" if piece.isupper() else "black_piece"]
     font = fonts[size]
@@ -412,27 +419,8 @@ def draw_panel(screen, fonts, ui):
         pygame.draw.rect(screen, COLOURS["panel"], rect, border_radius=8)
         pygame.draw.rect(screen, COLOURS["blue"], rect, 1, border_radius=8)
         draw_text(screen, fonts["small"], name, "blue", rect.center, True)
-    history = quietly(history_lines, state)
-    if history is None:
-        history = ["(history is not built yet)"]
-    draw_panel_box(screen, fonts, "Moves", history or ["No moves yet."],
-                   302, 130)
-    draw_panel_box(screen, fonts, "Messages", ui["messages"], 470, 150,
-                   "muted")
-    draw_command_box(screen, fonts, ui)
-
-
-def draw_command_box(screen, fonts, ui):
-    box = pygame.Rect(PANEL_X, HEIGHT - 76, PANEL_W, 40)
-    pygame.draw.rect(screen, COLOURS["panel"], box, border_radius=8)
-    pygame.draw.rect(screen, COLOURS["blue"], box, 1, border_radius=8)
-    if ui["text"]:
-        cursor = "_" if pygame.time.get_ticks() // 500 % 2 else " "
-        draw_text(screen, fonts["mono"], ui["text"] + cursor, "text",
-                  (box.x + 12, box.y + 9))
-    else:
-        draw_text(screen, fonts["small"], "Type a move or command...",
-                  "muted", (box.x + 12, box.y + 10))
+    draw_panel_box(screen, fonts, "Messages", ui["messages"], 302,
+                   BOARD_Y + BOARD_PX - 328, "muted")
 
 
 def draw_promotion(screen, fonts, ui):
@@ -466,7 +454,6 @@ def run():
     pygame.init()
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
     pygame.display.set_caption("Two-Player Chess")
-    pygame.key.start_text_input()
     fonts = load_fonts()
     clock = pygame.time.Clock()
     ui = new_ui()

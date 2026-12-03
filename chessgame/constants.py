@@ -66,5 +66,3 @@ SYMBOLS = {
     "b": "♝", "n": "♞", "p": "♟",
     EMPTY: ".",
 }
-
-DEFAULT_SAVE_FILE = "savegame.txt"

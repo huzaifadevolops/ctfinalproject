@@ -1,6 +1,6 @@
 """Move generation for each piece type.
 
-Status: outline only. Every function is still to be implemented.
+Status: built. Every function is implemented.
 
 These functions produce *pseudo-legal* moves: moves that follow each
 piece's movement pattern but are not yet checked for leaving the king in
@@ -16,7 +16,7 @@ from .board import copy_board, on_board, piece_colour  # noqa: F401
 from .board import piece_type  # noqa: F401
 from .constants import (  # noqa: F401
     DIRECTIONS, EMPTY, PAWN_DIRECTION, PAWN_START_ROW, PROMOTION_ROW,
-    SLIDING_PIECES, WHITE,
+    SLIDING_PIECES, WHITE, BLACK,
 )
 
 
@@ -25,7 +25,11 @@ def create_move(board, start, end, special=None, captured=None):
 
     If captured is None, use whatever piece is on the end square.
     """
-    raise NotImplementedError("moves.create_move")
+    if captured is None:
+        captured = board[end[0]][end[1]]
+    return ({"from": start, "to": end, "piece": board[start[0]][start[1]],
+    "captured": captured,
+    "special": special})
 
 
 def ray_moves(board, row, col, d_row, d_col, colour):
@@ -39,7 +43,20 @@ def ray_moves(board, row, col, d_row, d_col, colour):
         4. Enemy piece -> return [this square] (capture, then stop).
         5. Own piece -> return [] (blocked).
     """
-    raise NotImplementedError("moves.ray_moves")
+    r,c = row + d_row, col + d_col
+    if not on_board(r, c):
+        return []
+    if board[r][c].isupper() and colour == WHITE:
+        return []
+    if board[r][c].islower() and colour == BLACK:
+        return []
+    if board[r][c].isupper() and colour == BLACK:
+        return [(r,c)]
+    if board[r][c].islower() and colour == WHITE:
+        return [(r,c)]
+    else:
+        return [(r, c)] + ray_moves(board, r,c, d_row, d_col,colour)
+    
 
 
 def step_moves(board, row, col, directions, colour):
@@ -48,7 +65,16 @@ def step_moves(board, row, col, directions, colour):
     Plan: for each (d_row, d_col) in directions, keep the square if it
     is on the board and not occupied by one of our own pieces.
     """
-    raise NotImplementedError("moves.step_moves")
+    moves = []
+    for d_row, d_col in directions:
+        r, c = row + d_row, col + d_col
+        if not on_board(r, c):
+            continue                     # off the board
+        if piece_colour(board[r][c]) == colour:
+            continue                     # own piece
+        moves.append((r, c))             # empty or enemy
+    return moves
+
 
 
 def pawn_attack_squares(row, col, colour):
@@ -57,8 +83,13 @@ def pawn_attack_squares(row, col, colour):
     Plan: one row forward (PAWN_DIRECTION[colour]), columns col-1 and
     col+1, keeping only squares on the board.
     """
-    raise NotImplementedError("moves.pawn_attack_squares")
-
+    attack_squares = []
+    target_row = row + PAWN_DIRECTION[colour]
+    if on_board(target_row,col-1):
+        attack_squares.append((target_row, col -1))
+    if on_board(target_row,col+1):
+        attack_squares.append((target_row, col +1))
+    return attack_squares
 
 def get_attacked_squares(board, row, col):
     """Squares attacked by the piece on (row, col). Used for check.
@@ -68,7 +99,19 @@ def get_attacked_squares(board, row, col):
         - Bishop/rook/queen: ray_moves for each of its DIRECTIONS.
         - Knight/king: step_moves with its DIRECTIONS.
     """
-    raise NotImplementedError("moves.get_attacked_squares")
+    piece = board[row][col]
+    if piece == EMPTY:
+        return []
+    colour = piece_colour(piece)
+    kind = piece_type(piece)
+    if kind == "P":
+        return pawn_attack_squares(row, col, colour)
+    if kind in SLIDING_PIECES:  # bishop, rook or queen
+        squares = []
+        for d_row, d_col in DIRECTIONS[kind]:
+            squares.extend(ray_moves(board, row, col, d_row, d_col, colour))
+        return squares
+    return step_moves(board, row, col, DIRECTIONS[kind], colour)  # N, K
 
 
 def get_pawn_moves(board, row, col, en_passant):
@@ -83,7 +126,38 @@ def get_pawn_moves(board, row, col, en_passant):
            (special = "en_passant"; captured pawn is beside us).
         5. Any move reaching PROMOTION_ROW gets special = "promotion".
     """
-    raise NotImplementedError("moves.get_pawn_moves")
+    piece = board[row][col]
+    color = piece_colour(piece)
+    piece = piece_type(piece)
+    moves = []
+    d = {}
+    special = None
+    next_row = row + PAWN_DIRECTION[color]
+    if board[next_row][col] == EMPTY:
+        if next_row == PROMOTION_ROW[color]:
+            special = 'promotion'
+        d = create_move(board,(row,col),(next_row,col),special)
+        moves.append(d)
+        if row == PAWN_START_ROW[color] and board[row + 2 * PAWN_DIRECTION[color]][col] == EMPTY:
+            special = 'double_push'
+            d = create_move(board,(row,col),(row + 2 * PAWN_DIRECTION[color], col),special)
+            moves.append(d)
+    diagonals = pawn_attack_squares(row,col, color)
+    for diagonal in diagonals:
+        target = board[diagonal[0]][diagonal[1]]
+        if target != EMPTY and piece_colour(target) != color:
+            special = None
+            if diagonal[0] == PROMOTION_ROW[color]:
+                special = "promotion"
+            moves.append(create_move(board, (row, col), diagonal, special))
+        elif diagonal == en_passant:
+            captured = board[row][diagonal[1]]  # the pawn beside us
+            moves.append(create_move(board, (row, col), diagonal,
+                                     "en_passant", captured))
+    return moves
+    
+
+    
 
 
 def get_piece_moves(board, row, col, en_passant=None):
@@ -93,7 +167,19 @@ def get_piece_moves(board, row, col, en_passant=None):
     one move per square from get_attacked_squares.
     Castling is added by the rules module, not here.
     """
-    raise NotImplementedError("moves.get_piece_moves")
+    piece = board[row][col]
+    piece = piece_type(piece)
+    lst = []
+    if piece == 'P':
+        return get_pawn_moves(board, row, col, en_passant)
+    moves = get_attacked_squares(board,row,col)
+    for move in moves:
+        d = create_move(board, ( row, col), move)
+        lst.append(d)
+    return lst
+            
+
+
 
 
 def apply_move(board, move, promotion="Q"):
@@ -108,4 +194,25 @@ def apply_move(board, move, promotion="Q"):
            a-file -> d-file for queen side).
         5. Put the piece on the to-square and return the new board.
     """
-    raise NotImplementedError("moves.apply_move")
+    board_copy = copy_board(board)
+    st_row, st_col = move["from"]
+    to_row, to_col = move["to"]
+    piece = board_copy[st_row][st_col]
+    board_copy[st_row][st_col] = EMPTY
+    if move["special"] == "en_passant":
+        # The captured pawn is beside us: our start row, the target column.
+        board_copy[st_row][to_col] = EMPTY
+    elif move["special"] == "promotion":
+        if piece_colour(piece) == WHITE:
+            piece = promotion.upper()
+        else:
+            piece = promotion.lower()
+    elif move["special"] == "castle":
+        if to_col == 6:  # king side: rook h -> f
+            rook_from, rook_to = 7, 5
+        else:  # queen side: rook a -> d
+            rook_from, rook_to = 0, 3
+        board_copy[to_row][rook_to] = board_copy[to_row][rook_from]
+        board_copy[to_row][rook_from] = EMPTY
+    board_copy[to_row][to_col] = piece
+    return board_copy

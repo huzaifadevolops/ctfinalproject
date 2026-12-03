@@ -8,12 +8,13 @@
 2. **Module documentation:** Whenever a module is added, removed or changes
    what it does, update `MODULES.md` to match.
 3. **Requirements:** `REQUIREMENTS.md` is the requirements specification.
-   Reference requirement IDs (e.g. FR-18) when implementing or testing.
+   Reference requirement IDs (e.g. FR-18) when implementing or checking.
 4. **Code style:** Python 3 standard library, plus pygame-ce for the window
    (only `gui.py` imports pygame). Short, single-purpose functions,
    meaningful names, docstrings, lines within 80 characters.
-5. **Tests:** Add or update tests in `tests/` for every rule implemented.
-   Run them with `python -m unittest discover -s tests`.
+5. **Checking:** There is no automated test suite (removed in Prompt
+   24). Check each rule by playing it in the window (`python main.py`),
+   using the checklist in `REQUIREMENTS.md` Section 8.
 
 ---
 
@@ -22,6 +23,16 @@
 > Note: the proposal below describes a terminal game. On 2026-11-06 the
 > interface was changed to a pygame window (see `PROMPTS.md`, Prompt 8 and
 > `REQUIREMENTS.md`). The rules engine and features are unchanged.
+> On 2026-11-09 typed moves and the command box were removed (Prompt 17):
+> moves are made only by clicking.
+> Since Prompt 19, illegal moves are prevented (only legal target squares
+> can be clicked) instead of being rejected with a message.
+> Since Prompt 21, there is no undo and no on-screen move list, and
+> since Prompt 22 there is no saving or loading (`storage.py` was
+> removed). Since Prompt 24 there are no automated tests; the testing
+> described below is done by hand in the window. Since Prompt 38,
+> moves are not written out as text (`notation.py` was removed) and
+> no message is shown for a click that is not a legal move.
 
 ### Project Description
 We will build a two-player chess game in Python that runs in the terminal.

@@ -1,12 +1,11 @@
 """Creating, copying and inspecting the 8x8 board.
 
-Status: create_board and the text form of the board are built. Helper
-functions are outlines. The board is drawn on screen by gui.py; the text
-form (board_to_text) is kept for tests and debugging.
+Status: built. Every function is implemented. The board is drawn on
+screen by gui.py.
 """
 
 from .constants import (
-    BACK_RANK, BOARD_SIZE, EMPTY, FILES, RANKS, SYMBOLS,
+    BACK_RANK, BLACK, BOARD_SIZE, EMPTY, WHITE,
 )
 
 
@@ -28,20 +27,8 @@ def create_board():
 
 
 # ---------------------------------------------------------------------
-# Board helpers (outline: to be implemented)
+# Board helpers
 # ---------------------------------------------------------------------
-
-def board_from_strings(rows):
-    """Build a board from 8 strings, rank 8 first, e.g. "rnbqkbnr".
-
-    Used by tests to set up specific positions.
-    Plan:
-        1. Raise ValueError unless there are 8 rows of 8 characters.
-        2. Turn each string into a list of characters.
-        3. Return the list of 8 lists.
-    """
-    raise NotImplementedError("board.board_from_strings")
-
 
 def copy_board(board):
     """Return an independent copy of the board.
@@ -49,15 +36,18 @@ def copy_board(board):
     Plan: build a new list containing a copy of each row (row[:]), so
     changing the copy never changes the original.
     """
-    raise NotImplementedError("board.copy_board")
-
+    copy = []
+    for row in board:
+        row_copy = list(row)
+        copy.append(row_copy)
+    return copy
 
 def on_board(row, col):
     """Return True if (row, col) is inside the 8x8 board. FR-17
 
     Plan: both row and col must be between 0 and BOARD_SIZE - 1.
     """
-    raise NotImplementedError("board.on_board")
+    return (row >= 0 and row <= BOARD_SIZE -1 and col >= 0 and col <= BOARD_SIZE - 1)
 
 
 def piece_colour(piece):
@@ -65,12 +55,16 @@ def piece_colour(piece):
 
     Plan: EMPTY -> None; upper-case letter -> WHITE; otherwise BLACK.
     """
-    raise NotImplementedError("board.piece_colour")
+    if piece == '.':
+        return None
+    if piece.isupper():
+        return WHITE
+    return BLACK
 
 
 def piece_type(piece):
     """Return the upper-case piece letter, e.g. 'n' -> 'N'."""
-    raise NotImplementedError("board.piece_type")
+    return piece.upper()
 
 
 def find_king(board, colour):
@@ -81,40 +75,8 @@ def find_king(board, colour):
         2. Loop over every row, and inside that every column.
         3. Return the square as soon as the king letter is found.
     """
-    raise NotImplementedError("board.find_king")
-
-
-# ---------------------------------------------------------------------
-# Text form of the board (built: used by tests and for debugging)
-# ---------------------------------------------------------------------
-
-def symbol_for(piece, use_unicode=True):
-    """Return the display character for a piece letter. FR-04"""
-    if use_unicode:
-        return SYMBOLS[piece]
-    return piece
-
-
-def board_to_text(board, use_unicode=True, highlights=None):
-    """Return the board as a string with rank and file labels.
-
-    highlights is an optional list of (row, col) squares to mark with '*'
-    (empty) or 'x' (capture), used to show legal moves.
-    """
-    highlights = highlights or []
-    file_labels = "    " + " ".join(FILES)
-    border = "  +" + "-" * (BOARD_SIZE * 2 + 1) + "+"
-    lines = [file_labels, border]
-    for row in range(BOARD_SIZE):
-        cells = []
-        for col in range(BOARD_SIZE):
-            piece = board[row][col]
-            if (row, col) in highlights:
-                cells.append("*" if piece == EMPTY else "x")
-            else:
-                cells.append(symbol_for(piece, use_unicode))
-        rank = RANKS[row]
-        lines.append(rank + " | " + " ".join(cells) + " | " + rank)
-    lines.append(border)
-    lines.append(file_labels)
-    return "\n".join(lines)
+    color_hash = {BLACK: 'k', WHITE: 'K'}
+    for i in range(len(board)):
+        for j in range(len(board[i])):
+            if board[i][j] == color_hash[colour]:
+                return (i, j)

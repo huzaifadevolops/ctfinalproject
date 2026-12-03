@@ -7,8 +7,7 @@ general, see `MODULES.md`; for the numbered requirements, see
 
 > **Status:** the move rules described here are the plan. The functions
 > that implement them (`moves.py`, `rules.py`, `game.py`) are still
-> outlines, and the tests named below are skipped until each function is
-> written. The window (`gui.py`) and its command logic (`interface.py`)
+> outlines until each function is written. The window (`gui.py`) and its command logic (`interface.py`)
 > are built.
 
 ---
@@ -28,7 +27,7 @@ general, see `MODULES.md`; for the numbered requirements, see
      [Castling](#castling)
 7. [Legal moves: never leave your king in check](#7-legal-moves-never-leave-your-king-in-check)
 8. [Check, checkmate and stalemate](#8-check-checkmate-and-stalemate)
-9. [Rejected moves and their messages](#9-rejected-moves-and-their-messages)
+9. [How illegal moves are prevented](#9-how-illegal-moves-are-prevented)
 10. [Summary table](#10-summary-table)
 
 ---
@@ -42,7 +41,7 @@ row 0 is rank 8 and col 0 is file a, so `e2` is `(6, 4)`.
 **Pieces** are letters: upper case is White, lower case is Black.
 `K` king, `Q` queen, `R` rook, `B` bishop, `N` knight, `P` pawn, `.` empty.
 
-**Diagrams** use the same layout as `board.board_to_text`:
+**Diagrams** show the board as text, with these marks:
 
 ```
 * = a square the piece can move to
@@ -53,35 +52,20 @@ x = a square the piece can capture on (an enemy piece is there)
 
 ## 2. Making a move in the window
 
-There are two ways to move, and both go through exactly the same checks.
+Click one of your pieces. It is highlighted and its legal moves are
+marked (a dot for an empty square, a ring for a capture). Then click the
+square to move to. Clicking another of your own pieces switches the
+selection; clicking the same piece again, or pressing **Esc**, cancels
+it. Castling is made by moving the king two squares (e.g. e1 to g1).
 
-**Click:** click one of your pieces. It is highlighted and its legal
-moves are marked (a dot for an empty square, a ring for a capture). Then
-click the square to move to. Clicking another of your own pieces switches
-the selection; clicking the same piece again, or pressing **Esc**, cancels
-it.
+If a promotion move is clicked, a **picker** appears over the board with
+a queen, rook, bishop and knight to choose from.
 
-**Type:** type the move in the box under the panel and press **Enter**.
+After a move, the board is redrawn with the other player to move. No
+message describes the move: the board itself shows it.
 
-| You type | Meaning |
-|----------|---------|
-| `e2 e4` | move from e2 to e4 |
-| `e2e4` | the same, without a space |
-| `E2  E4` | capitals and extra spaces are fine |
-| `e7 e8 q` | promotion: move to e8 and become a queen (`q`, `r`, `b` or `n`) |
-| `e7e8n` | promotion to a knight, without spaces |
-| `e1 g1` | castling is typed as the king's move |
-
-If a promotion move is clicked, or typed without a letter, a **picker**
-appears over the board with a queen, rook, bishop and knight to choose
-from.
-
-After a move, the message box shows e.g. *"White played e2-e4"*, the move
-appears in the **Moves** list, and the board is redrawn with the other
-player to move.
-
-Code: `gui.click_board`, `interface.try_move`, `interface.typed_move`,
-`notation.parse_move`. Requirements FR-03, FR-06–FR-09.
+Code: `gui.click_board`, `interface.try_move`. Requirements FR-03,
+FR-06–FR-09.
 
 ---
 
@@ -98,16 +82,6 @@ Every move is a dictionary, built by `moves.create_move`:
 
 `special` tells `moves.apply_move` that a move needs extra work. Only four
 kinds of move need it; every other move or capture has `special: None`.
-
-Every move is also written two ways:
-
-| Form | Made by | Used for | Examples |
-|------|---------|----------|----------|
-| History text | `notation.move_to_text` | the Moves list | `e2-e4`, `e4xd5`, `O-O`, `e7-e8=Q`, `e5xd6 e.p.` |
-| Typed input | `notation.move_to_input` | save files | `e2 e4`, `e1 g1`, `e7 e8 q` |
-
-`game.make_move` adds `+` to the history text when the move gives check
-and `#` when it is checkmate, e.g. `d8-h4#`.
 
 ---
 
@@ -160,9 +134,7 @@ colour-dependent values are in `constants.py`: `PAWN_DIRECTION`
 (`w: -1`, `b: +1`), `PAWN_START_ROW` (`w: 6`, `b: 1`) and
 `PROMOTION_ROW` (`w: 0`, `b: 7`).
 
-**Requirements:** FR-10. **Tests:** `test_pawn_single_and_double_push`,
-`test_pawn_blocked`, `test_pawn_double_push_blocked`,
-`test_pawn_captures_diagonally`, `test_black_pawn_moves_down`.
+**Requirements:** FR-10.
 
 ### Knight
 
@@ -190,8 +162,7 @@ square sideways. It is the only piece that **jumps** over other pieces.
 
 **Code:** `moves.step_moves` with `DIRECTIONS["N"]` (eight fixed jumps);
 each target is kept if it is on the board (`board.on_board`) and not one
-of your own pieces. **Requirements:** FR-11, FR-17. **Test:**
-`test_knight_jumps`.
+of your own pieces. **Requirements:** FR-11, FR-17.
 
 ### Bishop
 
@@ -217,7 +188,6 @@ game.
 
 **Code:** `moves.ray_moves`, called once for each of the four diagonal
 directions in `DIRECTIONS["B"]`. **Requirements:** FR-12, FR-16.
-**Test:** `test_bishop_in_centre` (13 moves).
 
 ### Rook
 
@@ -242,8 +212,7 @@ stops in the same way as a bishop.
 On an empty board a rook in a corner has 14 moves.
 
 **Code:** `moves.ray_moves` for each of the four straight directions in
-`DIRECTIONS["R"]`. **Requirements:** FR-13, FR-16, FR-17. **Tests:**
-`test_rook_in_corner` (14), and the three `test_ray_*` tests.
+`DIRECTIONS["R"]`. **Requirements:** FR-13, FR-16, FR-17.
 
 #### How sliding works: recursion
 
@@ -283,7 +252,6 @@ the eight directions, stopping at pieces as they do.
 
 **Code:** `moves.ray_moves` for all eight directions in
 `DIRECTIONS["Q"]` (`STRAIGHT + DIAGONAL`). **Requirements:** FR-14, FR-16.
-**Test:** `test_queen_in_centre` (27).
 
 ### King
 
@@ -310,8 +278,7 @@ In a corner the king has only 3 squares.
 
 **Code:** `moves.step_moves` with `DIRECTIONS["K"]`; castling is added by
 `rules.get_castling_moves`; unsafe squares are removed by
-`rules.get_legal_moves`. **Requirements:** FR-15, FR-21. **Tests:**
-`test_king_in_corner` (3), `test_king_cannot_move_into_check`.
+`rules.get_legal_moves`. **Requirements:** FR-15, FR-21.
 
 ---
 
@@ -321,11 +288,11 @@ A capture is a normal move onto a square holding an **enemy** piece; the
 enemy piece is removed from the board. Every piece except the pawn
 captures the same way it moves. The pawn captures diagonally.
 
-- You can never capture your own piece (EH-04).
+- You can never capture your own piece (EH-04): it is never a marked
+  square, and clicking it selects that piece instead.
 - The captured letter is stored in the move as `"captured"` and appended
   to `state["captured"]` by `game.make_move`. The panel shows each side's
   captures (FR-29), using `interface.captured_by`.
-- The history text uses `x` instead of `-`: `e4xd5`.
 - Kings are never captured: because no move may leave a king in check,
   the game ends with checkmate before a king could ever be taken.
 
@@ -379,12 +346,9 @@ capture is only allowed on the very next move.
 - If the player makes any other move first, the chance is gone:
   `game.update_en_passant` resets the square to `None` after every move
   that is not a double push.
-- History text: `e5xd6 e.p.`. Typed: `e5 d6`.
 
 **Code:** `moves.get_pawn_moves` (step 4), `moves.apply_move` (step 2),
-`game.update_en_passant`. **Requirement:** FR-19. **Tests:**
-`test_en_passant_move`, `test_en_passant_capture`,
-`test_en_passant_expires`.
+`game.update_en_passant`. **Requirement:** FR-19.
 
 ### Promotion
 
@@ -399,20 +363,13 @@ a pawn. This can happen with a straight move or with a capture.
   returns `promotion: (start, end)` and the window shows the picker.
   Choosing a piece calls `try_move` again with that letter (EH-07: only
   those four are offered).
-- **Typed:** `a7 a8 n` chooses a knight straight away. A letter other than
-  q, r, b or n makes `parse_move` reject the input (`e7 e8 k` is
-  invalid).
 - `moves.apply_move` replaces the pawn with the chosen piece, upper case
-  for White and lower case for Black. If no choice is given (e.g. when
-  tests or saved games replay a move) the default is a queen.
-- History text: `e7-e8=Q`, or `b7xa8=N` for a capture. Typed form for
-  saving: `e7 e8 q`.
+  for White and lower case for Black. If no choice is given, the
+  default is a queen.
 
 **Code:** `moves.get_pawn_moves` (step 5), `moves.apply_move` (step 3),
 `interface.try_move`, `gui.draw_promotion`, `gui.choose_promotion`.
-**Requirement:** FR-20. **Tests:** `test_promotion_flag`,
-`test_promote_to_knight`, `test_default_promotion_is_queen`,
-`test_promotion_asks_for_piece`.
+**Requirement:** FR-20.
 
 ### Castling
 
@@ -461,22 +418,15 @@ queen side, Black king side, Black queen side), all `True` at the start.
 
 **How it is made:**
 
-- In the window, click the king and then g1 (or c1). Typed: `e1 g1` or
-  `e1 c1`.
+- In the window, click the king and then g1 (or c1).
 - `rules.get_castling_moves` checks the conditions with
   `rules.can_castle_side` and offers the king's two-square move with
   `special: "castle"`.
 - `moves.apply_move` moves the rook too (h→f or a→d).
-- History text: `O-O` (king side) or `O-O-O` (queen side).
 
 **Code:** `rules.can_castle_side`, `rules.get_castling_moves`,
 `rules.get_candidate_moves`, `moves.apply_move` (step 4),
-`game.update_castling_rights`. **Requirement:** FR-18. **Tests:**
-`test_both_sides_allowed`, `test_castling_moves_rook`,
-`test_no_castling_without_rights`,
-`test_no_castling_through_attacked_square`,
-`test_no_castling_out_of_check`, `test_no_castling_when_blocked`,
-`test_rights_lost_after_rook_moves`.
+`game.update_castling_rights`. **Requirement:** FR-18.
 
 ---
 
@@ -501,7 +451,7 @@ tried safely.
 
 **A pinned piece:** the white knight on e2 shields its king from the black
 rook. Every knight move would expose the king, so the knight has **no**
-legal moves (`test_pinned_piece_cannot_move`).
+legal moves.
 
 ```
 8 | . . . . r . . k | 8
@@ -513,7 +463,7 @@ legal moves (`test_pinned_piece_cannot_move`).
 
 **Moving into check:** with a black rook on d2, the king on e1 may take
 the rook (d2) or step to f1. e2 and f2 are attacked along rank 2 and d1
-along the d-file (`test_king_cannot_move_into_check`).
+along the d-file.
 
 **Escaping check:** there are three ways out of check, and the "try it on
 a copy" method finds all of them automatically:
@@ -523,8 +473,7 @@ a copy" method finds all of them automatically:
 3. block the line between the checking piece and the king (not possible
    against a knight or pawn check).
 
-Any other move is rejected with *"That move would leave your king in
-check."* (`test_must_escape_check`).
+No other move is marked, so no other move can be played.
 
 **How attacks are found:** `rules.is_square_attacked` loops over every
 square (nested iteration, TR-04), and for each enemy piece asks
@@ -545,18 +494,16 @@ it now is:
 | **Not in check** | `"ongoing"`: *"White to move."* | `"stalemate"`: *"Stalemate! The game is a draw."* |
 
 - **Check** (FR-22): the king is attacked. The player must get out of it
-  (section 7). The window colours the king's square red, and the history
-  text gets a `+`.
+  (section 7). The window colours the king's square red.
 - **Checkmate** (FR-23): in check with no legal move. The game is over and
-  the other player wins. The history text gets a `#`. The quickest
-  possible example, Fool's Mate, is a test (`test_fools_mate`):
-  `1. f2-f3 e7-e5  2. g2-g4 d8-h4#`.
+  the other player wins. The quickest possible example, Fool's Mate,
+  is a good one to try by hand: f2→f3, e7→e5, g2→g4, d8→h4.
 - **Stalemate** (FR-24): not in check, but no legal move. The game is a
-  **draw**. Example (`test_stalemate`): Black king a8, White queen b6,
+  **draw**. Example: Black king a8, White queen b6,
   White king h1, Black to move. The king is not attacked, but a7, b7 and
   b8 all are.
 - After checkmate or stalemate, moves are refused with *"The game is over.
-  Press New or Undo."*
+  Press New to play again."*
 
 Other draw rules (threefold repetition, the 50-move rule, insufficient
 material) are out of scope for this project (`REQUIREMENTS.md`,
@@ -567,52 +514,52 @@ section 1).
 
 ---
 
-## 9. Rejected moves and their messages
+## 9. How illegal moves are prevented
 
-The program never crashes on a bad move (NFR-07). `game.validate_move`
-runs these checks **in order** and stops at the first one that fails, so
-the player always gets the most useful message:
+The program never crashes on a bad click (NFR-07). Instead of checking a
+move after it is made and printing an error, the window only lets a
+player make legal moves in the first place, and shows no message for a
+click that is not one:
 
-| # | Check | Message if it fails | Req. |
-|---|-------|---------------------|------|
-| – | Is the text a valid move? (`parse_move`, typed moves only) | *"Invalid input. Type a move like e2 e4, or 'help'."* | EH-01 |
-| 1 | Is there a piece on the start square? | *"There is no piece on e4."* | EH-02 |
-| 2 | Is it your own piece? | *"That is not your piece."* | EH-03 |
-| 3 | Is the target free of your own pieces? | *"You cannot capture your own piece."* | EH-04 |
-| 4 | Is it a legal move? | (the move is played) | – |
-| 5 | Is it at least the right shape (a candidate)? | *"That move would leave your king in check."* | EH-06 |
-| 6 | Otherwise | *"A knight cannot move from g1 to g3."* | EH-05 |
+| A player clicks... | What happens | Req. |
+|--------------------|--------------|------|
+| an empty square (nothing selected) | nothing | EH-02 |
+| an opponent's piece | nothing (it cannot be selected) | EH-03 |
+| one of their own pieces | it is selected and its legal moves are marked | FR-26 |
+| a piece with no legal moves (e.g. pinned) | it is selected, but no squares are marked | EH-06 |
+| a marked square | the move is played | FR-06 |
+| another of their own pieces | that piece is selected instead | EH-04 |
+| any other square | the selection is cancelled | EH-05, EH-06 |
 
-Check 5 versus check 6 is how the program tells a pin or check apart from
-a move the piece simply cannot make: `rules.get_candidate_moves` (right
-shape) is compared with `rules.get_legal_moves` (also safe for the king).
+The marked squares come from `rules.get_legal_moves`, which already
+leaves out moves that break a piece's pattern, are blocked, capture your
+own piece or leave your king in check. When a marked square is clicked,
+`interface.try_move` asks `game.find_legal_move` for that move. It
+returns the move dictionary, or `None` if the move is not legal, as a
+safety net.
 
-The exact wording may still change when `validate_move` is written; the
-tests only check key words such as "no piece", "not your piece",
-"own piece" and "check".
+Code: `gui.click_board`, `interface.is_movers_piece`,
+`interface.legal_targets`, `game.find_legal_move`.
 
 ---
 
 ## 10. Summary table
 
-| Move | Example | `special` | History text | Typed | Main functions | Req. |
-|------|---------|-----------|--------------|-------|----------------|------|
-| Pawn push | e2→e3 | `None` | `e2-e3` | `e2 e3` | `get_pawn_moves` | FR-10 |
-| Double push | e2→e4 | `"double_push"` | `e2-e4` | `e2 e4` | `get_pawn_moves`, `update_en_passant` | FR-10 |
-| Pawn capture | e4×d5 | `None` | `e4xd5` | `e4 d5` | `get_pawn_moves` | FR-10 |
-| En passant | e5×d6 | `"en_passant"` | `e5xd6 e.p.` | `e5 d6` | `get_pawn_moves`, `apply_move` | FR-19 |
-| Promotion | e7→e8 | `"promotion"` | `e7-e8=Q` | `e7 e8 q` | `get_pawn_moves`, `apply_move`, `try_move` | FR-20 |
-| Knight | g1→f3 | `None` | `g1-f3` | `g1 f3` | `step_moves` | FR-11 |
-| Bishop | f1→c4 | `None` | `f1-c4` | `f1 c4` | `ray_moves` | FR-12 |
-| Rook | a1→a4 | `None` | `a1-a4` | `a1 a4` | `ray_moves` | FR-13 |
-| Queen | d1→h5 | `None` | `d1-h5` | `d1 h5` | `ray_moves` | FR-14 |
-| King | e1→e2 | `None` | `e1-e2` | `e1 e2` | `step_moves` | FR-15 |
-| Castle king side | e1→g1 | `"castle"` | `O-O` | `e1 g1` | `get_castling_moves`, `apply_move` | FR-18 |
-| Castle queen side | e1→c1 | `"castle"` | `O-O-O` | `e1 c1` | `get_castling_moves`, `apply_move` | FR-18 |
-| Any move giving check | | | adds `+` | | `make_move`, `get_game_status` | FR-22 |
-| Checkmating move | d8→h4 | | adds `#` | | `make_move`, `get_game_status` | FR-23 |
+| Move | Example | `special` | Main functions | Req. |
+|------|---------|-----------|----------------|------|
+| Pawn push | e2→e3 | `None` | `get_pawn_moves` | FR-10 |
+| Double push | e2→e4 | `"double_push"` | `get_pawn_moves`, `update_en_passant` | FR-10 |
+| Pawn capture | e4×d5 | `None` | `get_pawn_moves` | FR-10 |
+| En passant | e5×d6 | `"en_passant"` | `get_pawn_moves`, `apply_move` | FR-19 |
+| Promotion | e7→e8 | `"promotion"` | `get_pawn_moves`, `apply_move`, `try_move` | FR-20 |
+| Knight | g1→f3 | `None` | `step_moves` | FR-11 |
+| Bishop | f1→c4 | `None` | `ray_moves` | FR-12 |
+| Rook | a1→a4 | `None` | `ray_moves` | FR-13 |
+| Queen | d1→h5 | `None` | `ray_moves` | FR-14 |
+| King | e1→e2 | `None` | `step_moves` | FR-15 |
+| Castle king side | e1→g1 | `"castle"` | `get_castling_moves`, `apply_move` | FR-18 |
+| Castle queen side | e1→c1 | `"castle"` | `get_castling_moves`, `apply_move` | FR-18 |
 
 Every move, of any kind, then goes through the same steps in
-`game.make_move`: save a snapshot for undo, apply it, record any capture,
-update castling rights and the en passant square, switch the turn, and
-add it to the history (FR-25, FR-27, FR-28).
+`game.make_move`: apply it, record any capture, update castling rights
+and the en passant square, and switch the turn (FR-25).
